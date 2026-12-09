@@ -12,6 +12,11 @@ gsap.registerPlugin(ScrollTrigger);
 ScrollTrigger.config({ ignoreMobileResize: true });
 
 const $ = (s, r = document) => r.querySelector(s);
+// Embutida em iframe (página do WordPress da BMC): links do site abrem na janela inteira.
+// Âncoras (#ficha) e o WhatsApp (target=_blank) não mudam.
+if (window.self !== window.top) {
+  document.querySelectorAll('a[href^="https://bmchyundai.com.br"]').forEach((a) => { a.target = '_top'; });
+}
 const NAVY_DEEP = '#0b1640'; // #14298D escurecido: base do fechamento e da seção seguinte
 // Roteiro fixo por carregamento: desktop (vídeo horizontal com cortes) ou celular em pé
 // (vídeo vertical contínuo). Girar o aparelho mantém o roteiro; o "cover" se ajusta.
