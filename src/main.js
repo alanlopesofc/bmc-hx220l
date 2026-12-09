@@ -108,6 +108,15 @@ function initExperience() {
   gsap.ticker.lagSmoothing(0);
   cleanups.push(() => { gsap.ticker.remove(lenisRaf); lenis.destroy(); });
 
+  // Mesmo padrão da home da BMC: o peso (quadros do vídeo e Three.js) só baixa na 1ª
+  // interação. Até lá vale o pôster (já com preload), o que protege LCP e o tempo de bloqueio.
+  const INTERACTIONS = ['pointerdown', 'touchstart', 'wheel', 'keydown', 'mousemove', 'scroll'];
+  let wake;
+  const whenInteracted = new Promise((resolve) => { wake = resolve; });
+  const onInteract = () => { INTERACTIONS.forEach((e) => removeEventListener(e, onInteract)); wake(); };
+  INTERACTIONS.forEach((e) => addEventListener(e, onInteract, { passive: true }));
+  cleanups.push(() => INTERACTIONS.forEach((e) => removeEventListener(e, onInteract)));
+
   // Frames do roteiro escolhido. Celular deitado no roteiro desktop carrega 1 a cada 2.
   const store = new FrameStore({
     count: VIDEO.frames,
@@ -126,7 +135,7 @@ function initExperience() {
   let renderer = null;
   let canvas = els.canvas;
   let destroyed = false;
-  import('./renderer.js').then(({ createRenderer }) => {
+  whenInteracted.then(() => import('./renderer.js')).then(({ createRenderer }) => {
     if (destroyed) return;
     const preferCanvas = window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 768;
     renderer = createRenderer(canvas, {
@@ -320,15 +329,16 @@ function initExperience() {
   if (!calm) intro.from(els.media, { scale: 1.04, duration: 2, ease: 'power2.out' }, 0);
   intro
     .from(els.titleWord, { yPercent: calm ? 0 : 108, autoAlpha: calm ? 0 : 1, duration: calm ? 0.6 : 1.2 }, 0.2)
-    .from(els.titleLines, { y: calm ? 0 : 12, autoAlpha: 0, duration: 0.8, stagger: 0.08, ease: 'power3.out' }, 0.5)
-    .from(els.header, { autoAlpha: 0, duration: 0.6, ease: 'power2.out' }, 0.6)
+    // Textos visíveis desde o 1º quadro (como na home): só o movimento, sem sair do opaco.
+    .from(els.titleLines, { y: calm ? 0 : 12, autoAlpha: calm ? 0 : 1, duration: 0.8, stagger: 0.08, ease: 'power3.out' }, 0.5)
+    .from(els.header, { autoAlpha: calm ? 0 : 1, duration: 0.6, ease: 'power2.out' }, 0.6)
     .from(els.hint, { autoAlpha: 0, duration: 0.6, ease: 'power2.out' }, 1);
 
-  // O título não espera o primeiro quadro além de 1,2 s (rede lenta).
+  // A entrada não espera os quadros: o pôster já está na tela. Os quadros começam na 1ª interação.
   const playIntro = () => { if (!intro.isActive() && intro.progress() === 0) intro.play(); };
-  const introFallback = setTimeout(playIntro, 1200);
+  const introFallback = setTimeout(playIntro, 80);
   cleanups.push(() => clearTimeout(introFallback));
-  store.start().then(() => { draw.dirty = true; playIntro(); });
+  whenInteracted.then(() => store.start()).then(() => { draw.dirty = true; });
 
   /* ---------------- timeline do scroll (Fases 02–05) ---------------- */
   const mm = gsap.matchMedia();
